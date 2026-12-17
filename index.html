@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SEMS + BESS Peak Shaving Savings Estimator</title>
+<style>
+:root{
+  --bg:#f5f6f8; --card:#ffffff; --text:#1c2230; --muted:#5a6375; --line:#dde1e8;
+  --accent:#0f766e; --accent-soft:#e6f4f2; --input:#fff7cc; --input-line:#e0bd1a;
+  --warn-bg:#fff4e5; --warn-line:#f0a500;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#12151b; --card:#1b2029; --text:#e7eaf0; --muted:#9aa3b2; --line:#2c3440;
+    --accent:#2dd4bf; --accent-soft:#11302c; --input:#3a3414; --input-line:#8a7a1e;
+    --warn-bg:#33280f; --warn-line:#b7791f;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#12151b; --card:#1b2029; --text:#e7eaf0; --muted:#9aa3b2; --line:#2c3440;
+  --accent:#2dd4bf; --accent-soft:#11302c; --input:#3a3414; --input-line:#8a7a1e;
+  --warn-bg:#33280f; --warn-line:#b7791f;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:960px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:1.6rem;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 16px}
+h2{font-size:1.05rem;margin:0 0 12px;letter-spacing:.02em}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:16px}
+.disclaimer{background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:10px;padding:12px 14px;font-size:.92rem;margin-bottom:16px}
+.headline{background:var(--accent-soft);border:1px solid var(--accent);border-radius:12px;padding:18px 20px;margin-bottom:16px}
+.headline .label{font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--accent);font-weight:700;margin-bottom:6px}
+.headline p{margin:0;font-size:1.05rem}
+.row{display:grid;grid-template-columns:1fr 200px;gap:4px 16px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:none}
+.row .lbl{font-weight:500}
+.row .hint{grid-column:1/-1;font-size:.82rem;color:var(--muted);margin-top:-2px}
+input[type=text],input[type=number]{width:100%;padding:8px 10px;border:1px solid var(--input-line);background:var(--input);color:var(--text);border-radius:8px;font:inherit}
+input:focus{outline:2px solid var(--accent);outline-offset:1px}
+.out{font-variant-numeric:tabular-nums;text-align:right;font-weight:600}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;white-space:normal}
+th{font-size:.85rem;color:var(--muted);font-weight:600}
+td.in input{width:90px;text-align:right;padding:6px 8px}
+.strong td{font-weight:700}
+.pill{display:inline-block;padding:2px 10px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-weight:600;font-size:.9rem}
+.notes p, .notes li{font-size:.95rem}
+.notes h3{font-size:.98rem;margin:16px 0 4px}
+.notes ul{padding-left:20px;margin:4px 0}
+.quote{border-left:3px solid var(--accent);padding-left:12px;color:var(--muted);font-style:italic}
+@media (max-width:600px){
+  .row{grid-template-columns:1fr}
+  .row .out, .row input{text-align:left}
+  .card{padding:16px}
+}
+
+/* screen helpers */
+.wm,.pv,.print-only{display:none}
+.wrap{position:relative;z-index:1}
+button.save{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:10px 16px;font:600 15px system-ui,sans-serif;cursor:pointer;margin:4px 0 16px}
+button.save:hover{filter:brightness(1.08)}
+
+/* print / PDF layout */
+@media print{
+  @page{size:A4;margin:14mm 12mm}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  :root:root{--bg:#fff;--card:#fff;--text:#1c2230;--muted:#5a6375;--line:#d5dae3;--accent:#0f766e;--accent-soft:#e6f4f2;--input:#fff;--input-line:#d5dae3;--warn-bg:#fff4e5;--warn-line:#f0a500}
+  body{background:#fff}
+  .no-print,button{display:none!important}
+  .wm{display:flex!important;position:fixed;inset:0;align-items:center;justify-content:center;
+      transform:rotate(-30deg);font:800 150px/1 system-ui,sans-serif;letter-spacing:.05em;
+      color:rgba(120,128,140,.14);white-space:nowrap;pointer-events:none;z-index:0}
+  .wrap{max-width:none;padding:0;z-index:1}
+  input{display:none!important}
+  .pv{display:inline!important;font-weight:600}
+  .print-only{display:block!important;color:var(--muted);font-size:.9rem;margin:0 0 12px}
+  .card,.headline,.disclaimer{background:transparent!important;box-shadow:none}
+  .card{border-color:#c9cfd9;margin-bottom:12px;padding:14px}
+  .headline{padding:12px 14px}
+  .row,tr{break-inside:avoid}
+  h2,h3{break-after:avoid}
+  .sub{margin-bottom:6px}
+  /* section pagination: 1 | 2+3 | 4+5 | notes */
+  .pb{break-before:page}
+  .table-wrap{overflow:visible!important}
+  table{font-size:.9rem}
+  th,td{white-space:normal;padding:6px 4px}
+  .card{break-inside:auto}
+}
+</style>
+</head>
+<body>
+<div class="wm" aria-hidden="true">EXAMPLE</div>
+<div class="wrap">
+
+  <h1>SEMS + BESS Peak Shaving Savings Estimator</h1>
+  <p class="sub">Enter figures from a customer's TNB bill to see an indicative saving and battery size.</p>
+  <button class="save no-print" id="pdfBtn" type="button">Save as PDF</button>
+  <a class="save no-print" href="example-estimate-v3.pdf" target="_blank" rel="noopener" style="display:inline-block;text-decoration:none;background:transparent;color:var(--accent);border:1px solid var(--accent);margin-left:8px">View example PDF</a>
+  <p class="print-only" id="printMeta"></p>
+
+  <div class="disclaimer">
+    Preliminary sales estimate only. Not an engineering assessment, quotation or guaranteed saving.
+    Yellow fields are inputs (example values are shown: overwrite them); everything else calculates.
+  </div>
+
+  <div class="headline card" style="border-color:var(--accent)">
+    <div class="label">Headline (middle scenario)</div>
+    <p id="headline"></p>
+  </div>
+
+  <!-- 1. Customer inputs -->
+  <div class="card">
+    <h2>1. CUSTOMER INPUTS (from the TNB bill)</h2>
+    <div class="row"><div class="lbl">Customer / site name</div><input type="text" id="name" value="Example Manufacturing Plant"></div>
+    <div class="row"><div class="lbl">Average monthly TNB bill (RM)</div><input type="number" id="bill" value="247000" min="0"><div class="hint">Prefer an average of 3–6 recent bills</div></div>
+    <div class="row"><div class="lbl">Average monthly consumption (kWh)</div><input type="number" id="kwh" value="371000" min="0"><div class="hint">Billed kWh for the same period</div></div>
+    <div class="row"><div class="lbl">Billed maximum demand (kW)</div><input type="number" id="md" value="1441" min="0"><div class="hint">Use a representative month</div></div>
+    <div class="row"><div class="lbl">Demand-based bill charges (RM/month), optional</div><input type="number" id="charges" value="139865" min="0"><div class="hint">Bill lines charged per kW of demand (e.g. capacity + network)</div></div>
+    <div class="row"><div class="lbl">Demand rate override (RM/kW/month), optional</div><input type="number" id="rate" value="97.06" min="0"><div class="hint">Optional; takes priority over the bill-derived rate</div></div>
+    <div class="row"><div class="lbl">Solar PV capacity (kWp), reference only</div><input type="number" id="solar" value="2000" min="0"><div class="hint">Not used in the calculation</div></div>
+  </div>
+
+  <!-- 2. Assumptions -->
+  <div class="card pb">
+    <h2>2. ASSUMPTIONS (editable)</h2>
+    <div class="row"><div class="lbl">Assumed peak duration (hours)</div><input type="number" id="dur" value="3" min="0" step="0.5"><div class="hint">Least certain input: validate with interval data</div></div>
+    <div class="row"><div class="lbl">Usable battery window (SOC %)</div><input type="number" id="soc" value="100" min="1" max="100"><div class="hint">Share of nominal capacity that can be used</div></div>
+    <div class="row"><div class="lbl">Discharge efficiency (%)</div><input type="number" id="eff" value="86.5" min="1" max="100" step="0.1"><div class="hint">Simplified; confirm with equipment specs</div></div>
+    <div class="row"><div class="lbl">Sizing headroom (%)</div><input type="number" id="head" value="10" min="0" max="99"><div class="hint">Preliminary allowance, not an engineering design factor</div></div>
+    <div class="row"><div class="lbl">Hours in a month</div><input type="number" id="hours" value="730" min="1"><div class="hint">730 = 24 hours × 365 days ÷ 12</div></div>
+    <div class="row"><div class="lbl">Load factor below this = "good candidate" (%)</div><input type="number" id="lfGood" value="50" min="0" max="100"><div class="hint">Rule of thumb: adjust to your experience</div></div>
+    <div class="row"><div class="lbl">Load factor above this = "limited opportunity" (%)</div><input type="number" id="lfHigh" value="70" min="0" max="100"><div class="hint">Rule of thumb: adjust to your experience</div></div>
+    <div class="row"><div class="lbl">Indicative installed cost (RM per kWh), optional</div><input type="number" id="cost" value="1200" min="0"><div class="hint">Leave blank or 0 to hide investment and payback</div></div>
+  </div>
+
+  <!-- 3. Quick checks -->
+  <div class="card">
+    <h2>3. QUICK CHECKS</h2>
+    <div class="row"><div class="lbl">Demand rate used (RM/kW/month)</div><div class="out" id="rateUsed"></div><div class="hint" id="rateSrc"></div></div>
+    <div class="row"><div class="lbl">Average demand (kW)</div><div class="out" id="avgDemand"></div></div>
+    <div class="row"><div class="lbl">Load factor (average ÷ maximum demand)</div><div class="out" id="lf"></div></div>
+    <div class="row"><div class="lbl">Suitability for peak shaving</div><div class="out" id="suit"></div></div>
+    <div class="row"><div class="lbl">Demand-based charges as % of bill</div><div class="out" id="chargePct"></div><div class="hint">Sanity check: compare with the bill</div></div>
+  </div>
+
+  <!-- 4. Scenarios -->
+  <div class="card pb">
+    <h2>4. ESTIMATED SAVINGS BY SCENARIO</h2>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Measure</th><th id="h1">Scenario 1</th><th id="h2">Scenario 2</th><th id="h3">Scenario 3</th></tr></thead>
+      <tbody>
+        <tr class="in"><td>Target MD shaving (%)</td>
+          <td class="in"><input type="number" id="sc1" value="5" min="0" max="100"></td>
+          <td class="in"><input type="number" id="sc2" value="10" min="0" max="100"></td>
+          <td class="in"><input type="number" id="sc3" value="25" min="0" max="100"></td></tr>
+        <tr><td>MD reduction (kW)</td><td id="red1"></td><td id="red2"></td><td id="red3"></td></tr>
+        <tr><td>New billed MD (kW)</td><td id="new1"></td><td id="new2"></td><td id="new3"></td></tr>
+        <tr class="strong"><td>Estimated monthly saving (RM)</td><td id="mon1"></td><td id="mon2"></td><td id="mon3"></td></tr>
+        <tr class="strong"><td>Estimated annual saving (RM)</td><td id="ann1"></td><td id="ann2"></td><td id="ann3"></td></tr>
+        <tr><td>Monthly saving as % of current bill</td><td id="pb1"></td><td id="pb2"></td><td id="pb3"></td></tr>
+        <tr><td>Indicative BESS power (kW)</td><td id="pow1"></td><td id="pow2"></td><td id="pow3"></td></tr>
+        <tr><td>Indicative BESS energy (kWh, nominal)</td><td id="en1"></td><td id="en2"></td><td id="en3"></td></tr>
+        <tr><td>Indicative investment (RM)</td><td id="inv1"></td><td id="inv2"></td><td id="inv3"></td></tr>
+        <tr><td>Simple payback (years)</td><td id="pay1"></td><td id="pay2"></td><td id="pay3"></td></tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+
+  <!-- 5. Duration sensitivity -->
+  <div class="card">
+    <h2>5. BATTERY ENERGY (kWh, nominal) IF THE PEAK LASTS LONGER OR SHORTER</h2>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Peak duration (hours)</th><th id="d1h"></th><th id="d2h"></th><th id="d3h"></th></tr></thead>
+      <tbody>
+        <tr><td>1 hour</td><td id="dd1_1"></td><td id="dd2_1"></td><td id="dd3_1"></td></tr>
+        <tr><td>2 hours</td><td id="dd1_2"></td><td id="dd2_2"></td><td id="dd3_2"></td></tr>
+        <tr><td>3 hours</td><td id="dd1_3"></td><td id="dd2_3"></td><td id="dd3_3"></td></tr>
+        <tr><td>4 hours</td><td id="dd1_4"></td><td id="dd2_4"></td><td id="dd3_4"></td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p style="color:var(--muted);font-size:.9rem;margin:12px 0 0">The duration depends on how long the load stays above the new target. Only interval data can confirm it, so show this as a range.</p>
+  </div>
+
+  <!-- Notes -->
+  <div class="card notes pb">
+    <h2>NOTES: HOW THE ESTIMATE WORKS</h2>
+    <h3>Purpose</h3>
+    <p>A quick, consistent way to show a customer a possible peak-shaving saving and a rough battery size before any detailed study. It uses bill data only.</p>
+    <div class="no-print"><h3>How to use</h3>
+    <ol>
+      <li>Enter the bill figures in section 1 (the yellow fields).</li>
+      <li>Check the assumptions in section 2.</li>
+      <li>Read the headline and the three scenarios.</li>
+      <li>If a customer is interested, request interval (30-minute) load data to validate.</li>
+    </ol></div>
+    <h3>Demand rate</h3>
+    <p>The rate is taken from the customer's own bill: demand-based charges (RM per month) ÷ billed maximum demand (kW). TNB revised its tariff structure in 2025, so use the lines the bill actually charges per kW of demand rather than a tariff table, and confirm which charges move with maximum demand. A manual rate overrides this.</p>
+    <h3>Formulas</h3>
+    <ul>
+      <li><strong>MD reduction (kW):</strong> billed maximum demand × target shaving %.</li>
+      <li><strong>Monthly saving (RM):</strong> MD reduction × demand rate. Annual = monthly × 12.</li>
+      <li><strong>BESS power (kW):</strong> MD reduction × (1 + sizing headroom).</li>
+      <li><strong>BESS energy (kWh):</strong> MD reduction × peak duration ÷ (usable window × discharge efficiency) ÷ (1 − sizing headroom).</li>
+      <li><strong>Load factor:</strong> (monthly kWh ÷ hours in month) ÷ billed MD. A low load factor means a peaky load, which suits peak shaving; a high one means a flat load with little to shave. The thresholds are rules of thumb, not engineering limits.</li>
+      <li><strong>Payback:</strong> indicative investment ÷ annual saving, shown only when an installed cost per kWh is entered. Excludes financing, tax, degradation and operating costs.</li>
+    </ul>
+    <h3>Main limitations</h3>
+    <ul>
+      <li>Peak duration is an assumption; the real energy needed depends on the shape of the load.</li>
+      <li>Maximum demand is billed on the highest 30-minute peak each month, so savings occur only if every month's peak is reduced.</li>
+      <li>Solar is not modelled. PV does not reliably reduce the demand peak, and billed kWh is grid import, which understates site load when PV is installed.</li>
+      <li>Not included: energy-rate arbitrage, battery degradation, a full round-trip efficiency model, tariff-specific rules, taxes and export.</li>
+    </ul>
+    <h3>Suggested wording</h3>
+    <p class="quote">“Based on the limited information currently available, this is an illustrative range. If it is relevant to your site, our engineering team can validate it using your interval load data.”</p>
+  </div>
+
+</div>
+
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const val = id => { const v = parseFloat($(id).value); return isNaN(v) ? 0 : v; };
+  const rm  = v => 'RM ' + Math.round(v).toLocaleString('en-US');
+  const n0  = v => Math.round(v).toLocaleString('en-US');
+  const pct = v => Math.round(v * 100) + '%';
+  const isNum = v => typeof v === 'number' && isFinite(v);
+
+  function calc() {
+    const bill = val('bill'), kwh = val('kwh'), md = val('md');
+    const charges = val('charges'), rateOv = val('rate');
+    const dur = val('dur');
+    const soc = val('soc') / 100, eff = val('eff') / 100, head = val('head') / 100;
+    const hours = val('hours');
+    const lfGood = val('lfGood') / 100, lfHigh = val('lfHigh') / 100;
+    const cost = val('cost');
+
+    // Demand rate: manual override first, otherwise bill charges / billed MD
+    let rate = 0, rateSrc;
+    if (rateOv > 0) { rate = rateOv; rateSrc = 'Manual override'; }
+    else if (charges > 0 && md > 0) { rate = charges / md; rateSrc = 'Derived: bill charges ÷ billed MD'; }
+    else { rateSrc = 'Not set: enter bill charges or a rate'; }
+
+    const avg = hours > 0 ? kwh / hours : 0;
+    const lf  = md > 0 ? avg / md : 0;
+    let suit;
+    if (md <= 0 || kwh <= 0) suit = 'Enter consumption and MD';
+    else if (lf < lfGood) suit = 'Peaky load: good BESS candidate';
+    else if (lf <= lfHigh) suit = 'Moderate: possible, validate with interval data';
+    else suit = 'Flat load: limited peak-shaving opportunity';
+
+    $('rateUsed').textContent = rate > 0 ? rate.toFixed(2) : '0.00';
+    $('rateSrc').textContent = rateSrc;
+    $('avgDemand').textContent = n0(avg);
+    $('lf').textContent = pct(lf);
+    $('suit').textContent = suit;
+    $('chargePct').textContent = (rate > 0 && bill > 0) ? pct(md * rate / bill) : 'n/a';
+
+    // Battery energy per kW of reduction, per hour of peak
+    const energyFor = (reduction, hrs) =>
+      (soc * eff > 0 && head < 1) ? reduction * hrs / (soc * eff) / (1 - head) : 0;
+
+    const scen = [1, 2, 3].map(i => {
+      const p = val('sc' + i) / 100;
+      const red = md * p;
+      const mon = rate > 0 ? red * rate : 0;
+      const ann = mon * 12;
+      const power = red * (1 + head);
+      const energy = energyFor(red, dur);
+      const invest = cost > 0 ? energy * cost : null;
+      const payback = (invest !== null && ann > 0) ? invest / ann : null;
+      return { p, red, newMd: md - red, mon, ann, pctBill: bill > 0 ? mon / bill : 0,
+               power, energy, invest, payback };
+    });
+
+    // Scenario headers
+    scen.forEach((s, i) => { $('h' + (i + 1)).textContent = pct(s.p) + ' shaving'; });
+
+    scen.forEach((s, i) => {
+      const k = i + 1;
+      $('red' + k).textContent = n0(s.red);
+      $('new' + k).textContent = n0(s.newMd);
+      $('mon' + k).textContent = rm(s.mon);
+      $('ann' + k).textContent = rm(s.ann);
+      $('pb' + k).textContent = pct(s.pctBill);
+      $('pow' + k).textContent = n0(s.power);
+      $('en' + k).textContent = n0(s.energy);
+      $('inv' + k).textContent = s.invest !== null ? rm(s.invest) : 'n/a';
+      $('pay' + k).textContent = s.payback !== null ? s.payback.toFixed(1) : 'n/a';
+    });
+
+    // Duration sensitivity
+    scen.forEach((s, i) => {
+      const k = i + 1;
+      $('d' + k + 'h').textContent = pct(s.p) + ' shaving';
+      [1, 2, 3, 4].forEach(h => { $('dd' + k + '_' + h).textContent = n0(energyFor(s.red, h)); });
+    });
+
+    // Headline uses the middle scenario (scenario 2)
+    const m = scen[1];
+    let text;
+    if (md <= 0 || kwh <= 0) text = 'Enter the customer inputs below to see an estimate.';
+    else if (rate <= 0) text = 'Enter the demand-based charges from the bill (or a demand rate) to see the savings.';
+    else text = 'A ' + pct(m.p) + ' reduction in maximum demand (' + n0(m.red) + ' kW) is worth about ' +
+                rm(m.mon) + ' per month (' + rm(m.ann) + ' per year), needing roughly ' +
+                n0(m.power) + ' kW / ' + n0(m.energy) + ' kWh of battery at a ' +
+                dur.toFixed(1) + '-hour peak.';
+    $('headline').textContent = text;
+  }
+
+  // Mirror each input as plain text so the printed/PDF version shows values, not form fields
+  const fmt = v => (v === '' || isNaN(+v)) ? v : (+v).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  function syncPrint() {
+    document.querySelectorAll('input').forEach(el => {
+      if (!el.nextElementSibling || !el.nextElementSibling.classList.contains('pv')) {
+        const sp = document.createElement('span'); sp.className = 'pv'; el.after(sp);
+      }
+      el.nextElementSibling.textContent = fmt(el.value);
+    });
+    $('printMeta').textContent = 'Prepared for: ' + ($('name').value || '—') +
+      '   |   Date: ' + new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) +
+      '   |   Indicative estimate only';
+  }
+  document.querySelectorAll('input').forEach(el => el.addEventListener('input', () => { calc(); syncPrint(); }));
+  $('pdfBtn').addEventListener('click', () => {
+    const prev = document.title;
+    document.title = 'Peak shaving estimate - ' + ($('name').value || 'site');
+    syncPrint();
+    window.print();
+    setTimeout(() => { document.title = prev; }, 500);
+  });
+  calc();
+  syncPrint();
+})();
+</script>
+</body>
+</html>
